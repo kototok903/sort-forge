@@ -1,10 +1,11 @@
+pub mod algorithms;
 pub mod events;
 pub mod live;
 pub mod pregen;
 mod storage;
 
+use algorithms::Algorithm;
 use events::SortEvent;
-use pregen::Algorithm;
 use wasm_bindgen::prelude::*;
 
 /// Initialize panic hook for better error messages in browser console
@@ -30,11 +31,10 @@ pub fn pregen_sort(algorithm: &str, array: JsValue) -> Result<JsValue, JsValue> 
 
     // Convert JS array to Rust Vec
     let mut arr: Vec<i32> = events::js_to_array(array)?;
-    algo.validate_array_size(arr.len())
-        .map_err(|message| JsValue::from_str(&message))?;
 
     // Run the sort
-    let events = pregen::pregen_sort(algo, &mut arr);
+    let events =
+        pregen::pregen_sort(algo, &mut arr).map_err(|message| JsValue::from_str(&message))?;
 
     // Convert events to JS
     events::events_to_js(&events)
@@ -48,9 +48,8 @@ pub fn pregen_sort_with_result(algorithm: &str, array: JsValue) -> Result<JsValu
         .ok_or_else(|| JsValue::from_str(&format!("Unknown algorithm: {}", algorithm)))?;
 
     let mut arr: Vec<i32> = events::js_to_array(array)?;
-    algo.validate_array_size(arr.len())
-        .map_err(|message| JsValue::from_str(&message))?;
-    let events = pregen::pregen_sort(algo, &mut arr);
+    let events =
+        pregen::pregen_sort(algo, &mut arr).map_err(|message| JsValue::from_str(&message))?;
 
     // Return both events and sorted array
     let result = PregenResult {
@@ -72,23 +71,11 @@ struct PregenResult {
     sorted_array: Vec<i32>,
 }
 
-/// Generation metadata for a pregeneration algorithm.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct PregenAlgorithmMetadata {
-    id: &'static str,
-    max_array_size: Option<usize>,
-}
-
 /// Algorithm capabilities used to configure generation controls.
 #[wasm_bindgen]
 pub fn get_pregen_algorithm_metadata() -> JsValue {
-    let metadata: Vec<_> = Algorithm::all()
-        .iter()
-        .map(|algorithm| PregenAlgorithmMetadata {
-            id: algorithm.as_str(),
-            max_array_size: algorithm.max_array_size(),
-        })
+    let metadata: Vec<_> = Algorithm::pregen_algorithms()
+        .filter_map(|algorithm| algorithm.pregen_metadata())
         .collect();
     serde::Serialize::serialize(
         &metadata,
@@ -97,12 +84,11 @@ pub fn get_pregen_algorithm_metadata() -> JsValue {
     .unwrap()
 }
 
-/// Get list of available algorithms.
+/// Get list of algorithms available in the Pregen engine.
 #[wasm_bindgen]
 pub fn get_available_algorithms() -> JsValue {
-    let algorithms = Algorithm::all()
-        .iter()
-        .map(Algorithm::as_str)
+    let algorithms = Algorithm::pregen_algorithms()
+        .map(|algorithm| algorithm.as_str())
         .collect::<Vec<_>>();
     serde_wasm_bindgen::to_value(&algorithms).unwrap()
 }

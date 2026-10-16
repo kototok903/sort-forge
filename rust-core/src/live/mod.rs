@@ -6,6 +6,7 @@
 pub mod bubble_sort;
 pub mod quicksort_ll;
 
+use crate::algorithms::{Algorithm, StepperKind};
 use crate::events::SortEvent;
 use wasm_bindgen::prelude::*;
 
@@ -28,12 +29,6 @@ pub trait Stepper {
     fn is_done(&self) -> bool;
 }
 
-/// Internal enum to hold concrete stepper types.
-enum StepperKind {
-    Bubble(BubbleSortStepper),
-    QuickSortLL(QuickSortLLStepper),
-}
-
 /// Wasm-exposed live stepper wrapper.
 #[wasm_bindgen]
 pub struct LiveStepper {
@@ -49,40 +44,23 @@ impl LiveStepper {
         let arr: Vec<i32> =
             serde_wasm_bindgen::from_value(array).map_err(|e| JsValue::from_str(&e.to_string()))?;
 
-        let inner = match algorithm.to_lowercase().as_str() {
-            "bubble" | "bubblesort" | "bubble_sort" => {
-                StepperKind::Bubble(BubbleSortStepper::new(arr.len()))
-            }
-            "quicksort_ll" | "quicksortll" | "quick_sort_ll" => {
-                StepperKind::QuickSortLL(QuickSortLLStepper::new(arr.len()))
-            }
-            _ => {
-                return Err(JsValue::from_str(&format!(
-                    "Unknown live algorithm: {}",
-                    algorithm
-                )))
-            }
-        };
+        let inner = Algorithm::from_str(algorithm)
+            .and_then(|algorithm| algorithm.new_live_stepper(arr.len()))
+            .ok_or_else(|| JsValue::from_str(&format!("Unknown live algorithm: {}", algorithm)))?;
 
         Ok(LiveStepper { inner, arr })
     }
 
     /// Execute up to `limit` steps, return events generated.
     pub fn step(&mut self, limit: usize) -> Result<JsValue, JsValue> {
-        let events = match &mut self.inner {
-            StepperKind::Bubble(s) => s.step(&mut self.arr, limit),
-            StepperKind::QuickSortLL(s) => s.step(&mut self.arr, limit),
-        };
+        let events = self.inner.step(&mut self.arr, limit);
 
         crate::events::events_to_js(&events)
     }
 
     /// Check if sort is complete.
     pub fn is_done(&self) -> bool {
-        match &self.inner {
-            StepperKind::Bubble(s) => s.is_done(),
-            StepperKind::QuickSortLL(s) => s.is_done(),
-        }
+        self.inner.is_done()
     }
 
     /// Get current array state.
@@ -94,6 +72,8 @@ impl LiveStepper {
 /// Get list of available live algorithms.
 #[wasm_bindgen]
 pub fn get_live_algorithms() -> JsValue {
-    let algorithms = vec!["bubble", "quicksort_ll"];
+    let algorithms: Vec<_> = Algorithm::live_algorithms()
+        .map(|algorithm| algorithm.as_str())
+        .collect();
     serde_wasm_bindgen::to_value(&algorithms).unwrap()
 }
