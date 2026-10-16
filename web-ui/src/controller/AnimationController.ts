@@ -33,6 +33,10 @@ export interface ControllerState {
   operationCounts: OperationCounts;
 }
 
+interface PendingInitialization {
+  engine: ISortEngine;
+}
+
 type StateListener = (state: ControllerState) => void;
 
 /**
@@ -40,6 +44,7 @@ type StateListener = (state: ControllerState) => void;
  */
 export class AnimationController {
   private engine: ISortEngine | null = null;
+  private pendingInitialization: PendingInitialization | null = null;
   private renderer: IRenderer | null = null;
 
   // Workspace state
@@ -77,39 +82,80 @@ export class AnimationController {
     this.renderer = renderer;
   }
 
-  /** Set the sort engine */
-  setEngine(engine: ISortEngine): void {
-    this.resetPlaybackTiming();
-    this.engine = engine;
-  }
-
-  /** Initialize with a new sort */
+  /** Prepare a fresh engine, retaining the current run until preparation succeeds.
+   * Returns false if a newer request or disposal supersedes this one.
+   */
   async initialize(
     engine: ISortEngine,
     algorithm: string,
     array: number[]
-  ): Promise<void> {
-    this.stop();
+  ): Promise<boolean> {
+    if (
+      engine === this.engine ||
+      engine === this.pendingInitialization?.engine
+    ) {
+      throw new Error("A replacement run requires a fresh engine instance");
+    }
+    this.cancelPendingInitialization();
+    const pending = { engine };
+    this.pendingInitialization = pending;
+    const initialArray = [...array];
+    this.haltPlayback();
+    this.notifyListeners();
+    if (this.pendingInitialization !== pending) return false;
+    try {
+      await engine.initialize(algorithm, [...initialArray]);
+    } catch (error) {
+      if (this.pendingInitialization !== pending) return false;
+      this.pendingInitialization = null;
+      engine.dispose();
+      throw error;
+    }
+    if (this.pendingInitialization !== pending) return false;
+    this.pendingInitialization = null;
 
+    // Playback may have been resumed while the new engine was preparing.
+    this.haltPlayback();
+    const previous = this.engine;
     this.engine = engine;
-    this.initialArray = [...array];
-    this.resetWorkspaceState(array);
-    this.updateMinMax(array);
+    this.initialArray = initialArray;
+    this.resetWorkspaceState(initialArray);
+    this.updateMinMax(initialArray);
     this.soundEngine.setValueRange(this.minValue, this.maxValue);
-
-    await engine.initialize(algorithm, array);
-
     this.sortSteps = engine.canSeek ? engine.getTotalEvents() : null;
-    this.updateTotalSteps();
     this.currentStep = 0;
+    this.direction = "forward";
     this.playbackState = "idle";
-
+    this.updateTotalSteps();
+    previous?.dispose();
     this.notifyListeners();
     this.render();
+    return true;
+  }
+
+  /** Release this controller's runs, pending initialization, and audio resources.
+   * It can be initialized again after cleanup (including React Strict Mode replay).
+   */
+  dispose(): void {
+    this.cancelPendingInitialization();
+    this.haltPlayback();
+    this.engine?.dispose();
+    this.engine = null;
+    this.initialArray = [];
+    this.resetWorkspaceState([]);
+    this.currentStep = 0;
+    this.totalSteps = 0;
+    this.sortSteps = null;
+    this.direction = "forward";
+    this.playbackState = "idle";
+    this.soundEngine.dispose();
+    this.renderer = null;
+    this.listeners.clear();
   }
 
   /** Start or resume playback */
   play(): void {
+    if (!this.engine) return;
     if (this.playbackState === "done") {
       this.reset();
     }
@@ -149,15 +195,16 @@ export class AnimationController {
     this.notifyListeners();
   }
 
-  /** Stop and reset to beginning */
+  /** Stop playback and cancel preparation without resetting the current run. */
   stop(): void {
-    this.playbackState = "idle";
-    this.stopAnimationLoop();
-    this.reset();
+    this.cancelPendingInitialization();
+    this.haltPlayback();
+    this.notifyListeners();
   }
 
   /** Reset to initial state */
   reset(): void {
+    this.cancelPendingInitialization();
     this.resetPlaybackTiming();
     this.resetWorkspaceState(this.initialArray);
     this.currentStep = 0;
@@ -313,6 +360,18 @@ export class AnimationController {
   }
 
   // --- Private methods ---
+
+  private haltPlayback(): void {
+    this.soundEngine.cancelPlayback();
+    this.stopAnimationLoop();
+    if (this.playbackState === "playing") this.playbackState = "paused";
+  }
+
+  private cancelPendingInitialization(): void {
+    const pending = this.pendingInitialization;
+    this.pendingInitialization = null;
+    pending?.engine.dispose();
+  }
 
   private resetPlaybackTiming(): void {
     this.lastFrameTime = performance.now();

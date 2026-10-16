@@ -35,6 +35,9 @@ export interface ISortEngine {
   /** Reset to beginning */
   reset(): void;
 
+  /** Release resources and cancel pending initialization. Safe to call repeatedly. */
+  dispose(): void;
+
   /** Whether the sort has completed */
   isDone(): boolean;
 }

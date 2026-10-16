@@ -81,6 +81,7 @@ function fixtureEngine(canSeek) {
     reset() {
       position = 0;
     },
+    dispose() {},
     isDone: () => position === events.length,
   };
 }
@@ -134,7 +135,7 @@ describe("operation counts", () => {
         emptyOperationCounts()
       );
       for (let i = 0; i < 3; i++) controller.stepForward();
-      await controller.initialize(engine, "fixture", [3, 1, 2]);
+      await controller.initialize(fixtureEngine(canSeek), "fixture", [3, 1, 2]);
       expect(controller.getState().operationCounts).toEqual(
         emptyOperationCounts()
       );

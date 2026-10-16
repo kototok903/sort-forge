@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Canvas } from "@/components/Canvas";
 import { Controls } from "@/components/Controls";
 import { Header } from "@/components/Header";
@@ -88,6 +88,12 @@ function App() {
   // Loading state
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
+  const generation = useRef({
+    mounted: false,
+    busy: false,
+    request: 0,
+    started: false,
+  });
 
   // Create stable instances of renderer and controller
   const renderer = useMemo(() => new CanvasRenderer(), []);
@@ -95,16 +101,22 @@ function App() {
 
   // Initialize Wasm on mount
   useEffect(() => {
+    let active = true;
     Promise.all([initWasm(), initLiveWasm()])
       .then(() => {
+        if (!active) return;
         setWasmReady(true);
         setPregenAlgorithms(getAvailableAlgorithms());
         setPregenAlgorithmMetadata(getPregenAlgorithmMetadata());
         setLiveAlgorithms(getAvailableLiveAlgorithms());
       })
-      .catch((err) => {
-        setWasmError(err.message || "Failed to load Wasm module");
+      .catch((error) => {
+        if (!active) return;
+        setWasmError(error instanceof Error ? error.message : String(error));
       });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Connect renderer to controller
@@ -118,16 +130,29 @@ function App() {
     return unsubscribe;
   }, [controller]);
 
-  // Auto-generate on initial load
-  const [hasInitialized, setHasInitialized] = useState(false);
+  // Release runs and pending work on unmount; effects can reconnect in Strict Mode.
   useEffect(() => {
-    if (
-      wasmReady &&
-      pregenAlgorithms.length > 0 &&
-      selectedAlgorithm &&
-      !hasInitialized
-    ) {
-      setHasInitialized(true);
+    const state = generation.current;
+    state.mounted = true;
+    return () => {
+      state.mounted = false;
+      state.request++;
+      state.busy = false;
+      state.started = false;
+      controller.dispose();
+    };
+  }, [controller]);
+
+  // Generate and start sort
+  const handleGenerate = useCallback(async () => {
+    const state = generation.current;
+    if (!wasmReady || state.busy) return;
+    state.busy = true;
+    const request = ++state.request;
+
+    setIsGenerating(true);
+    setGenerationError(null);
+    try {
       const array = generateArray({
         size: arraySize,
         values: settings.valueMode,
@@ -135,19 +160,41 @@ function App() {
       });
       const engine =
         engineType === "pregen" ? new PregenEngine() : new LiveEngine();
-      controller.initialize(engine, selectedAlgorithm, array);
+      await controller.initialize(engine, selectedAlgorithm, array);
+    } catch (error) {
+      if (state.mounted && request === state.request) {
+        setGenerationError(
+          error instanceof Error ? error.message : String(error)
+        );
+      }
+    } finally {
+      if (state.mounted && request === state.request) {
+        state.busy = false;
+        setIsGenerating(false);
+      }
     }
   }, [
     wasmReady,
-    pregenAlgorithms,
-    selectedAlgorithm,
-    hasInitialized,
     arraySize,
+    selectedAlgorithm,
+    controller,
     settings.valueMode,
     settings.arrayOrder,
     engineType,
-    controller,
   ]);
+
+  // Initial generation uses the same loading and error handling as the button.
+  useEffect(() => {
+    if (
+      wasmReady &&
+      algorithms.length > 0 &&
+      selectedAlgorithm &&
+      !generation.current.started
+    ) {
+      generation.current.started = true;
+      void handleGenerate();
+    }
+  }, [wasmReady, algorithms.length, selectedAlgorithm, handleGenerate]);
 
   // Apply theme when it changes
   useEffect(() => {
@@ -260,39 +307,6 @@ function App() {
     settings.soundVolume,
     settings.soundWaveform,
     setSettings,
-  ]);
-
-  // Generate and start sort
-  const handleGenerate = useCallback(async () => {
-    if (!wasmReady || isGenerating) return;
-
-    setIsGenerating(true);
-    setGenerationError(null);
-    try {
-      const array = generateArray({
-        size: arraySize,
-        values: settings.valueMode,
-        order: settings.arrayOrder,
-      });
-      const engine =
-        engineType === "pregen" ? new PregenEngine() : new LiveEngine();
-      await controller.initialize(engine, selectedAlgorithm, array);
-    } catch (err) {
-      setGenerationError(
-        err instanceof Error ? err.message : "Failed to generate array"
-      );
-    } finally {
-      setIsGenerating(false);
-    }
-  }, [
-    wasmReady,
-    isGenerating,
-    arraySize,
-    selectedAlgorithm,
-    controller,
-    settings.valueMode,
-    settings.arrayOrder,
-    engineType,
   ]);
 
   // Playback handlers

@@ -64,6 +64,7 @@ function fixtureEngine(events, canSeek = true) {
     reset() {
       position = 0;
     },
+    dispose() {},
     isDone: () => position === events.length,
   };
 }

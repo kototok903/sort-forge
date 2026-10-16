@@ -20,7 +20,13 @@ export async function initWasm(): Promise<void> {
     })();
   }
 
-  await wasmInitPromise;
+  const initialization = wasmInitPromise;
+  try {
+    await initialization;
+  } catch (error) {
+    if (wasmInitPromise === initialization) wasmInitPromise = null;
+    throw error;
+  }
 }
 
 /**
@@ -54,9 +60,14 @@ export class PregenEngine implements ISortEngine {
   private events: SortEvent[] = [];
   private position = 0;
   private initialized = false;
+  private initialization = 0;
 
   async initialize(algorithm: string, array: number[]): Promise<void> {
+    const initialization = ++this.initialization;
     await initWasm();
+    if (initialization !== this.initialization) {
+      throw new Error("Engine initialization was cancelled");
+    }
 
     if (!wasmModule) {
       throw new Error("Wasm module not initialized");
@@ -105,7 +116,14 @@ export class PregenEngine implements ISortEngine {
     this.position = 0;
   }
 
+  dispose(): void {
+    this.initialization++;
+    this.events = [];
+    this.position = 0;
+    this.initialized = false;
+  }
+
   isDone(): boolean {
-    return this.position >= this.events.length;
+    return this.initialized && this.position >= this.events.length;
   }
 }

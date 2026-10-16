@@ -51,6 +51,18 @@ export class SoundEngine {
     this.masterGain.connect(this.audioCtx.destination);
   }
 
+  /** Release audio resources; initialization may create a new context later. */
+  dispose(): void {
+    this.cancelPlayback();
+    const audioCtx = this.audioCtx;
+    this.audioCtx = null;
+    this.masterGain?.disconnect();
+    this.masterGain = null;
+    if (audioCtx && audioCtx.state !== "closed") {
+      void audioCtx.close().catch(() => {});
+    }
+  }
+
   /**
    * Resume audio context if suspended (required after user gesture).
    */
@@ -58,9 +70,13 @@ export class SoundEngine {
     if (this.audioCtx?.state === "suspended") {
       this.cancelPlayback();
       // Audio time was frozen while suspended; re-anchor on the next event.
-      void this.audioCtx.resume().then(() => {
-        this.playbackClock = null;
-      });
+      const audioCtx = this.audioCtx;
+      void audioCtx
+        .resume()
+        .then(() => {
+          if (this.audioCtx === audioCtx) this.playbackClock = null;
+        })
+        .catch(() => {});
     }
   }
 

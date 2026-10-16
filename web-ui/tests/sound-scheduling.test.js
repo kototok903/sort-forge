@@ -40,6 +40,10 @@ async function withAudioClock(check) {
       this.state = "running";
       return Promise.resolve();
     }
+    close() {
+      this.state = "closed";
+      return Promise.resolve();
+    }
     createGain() {
       return {
         gain: parameter(),
@@ -116,6 +120,7 @@ function engineFor(events, canSeek = true) {
     reset() {
       position = 0;
     },
+    dispose() {},
     seek(next) {
       position = next;
     },
@@ -346,6 +351,7 @@ for (const action of [
   "speed",
   "backward",
   "initialize",
+  "dispose",
   "mute",
   "step",
 ]) {
@@ -380,7 +386,15 @@ for (const action of [
           controller.playBackward();
           break;
         case "initialize":
-          await controller.initialize(engine, "fixture", [0, 100]);
+          await controller.initialize(
+            engineFor(Array(100).fill(compare)),
+            "fixture",
+            [0, 100]
+          );
+          break;
+        case "dispose":
+          controller.dispose();
+          expect(audio().state).toBe("closed");
           break;
         case "mute":
           controller.setSoundConfig({ waveform: "none" });
@@ -460,3 +474,24 @@ for (const backward of [false, true]) {
     });
   });
 }
+
+test("audio disposal closes each context once and allows initialization after effect cleanup", async () => {
+  await withAudioClock(({ audio }) => {
+    const sound = new SoundEngine();
+    sound.init();
+    const first = audio();
+    const close = spyOn(first, "close");
+    try {
+      sound.dispose();
+      sound.dispose();
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(first.state).toBe("closed");
+      sound.init();
+      expect(audio()).not.toBe(first);
+      expect(audio().state).toBe("running");
+      sound.dispose();
+    } finally {
+      close.mockRestore();
+    }
+  });
+});

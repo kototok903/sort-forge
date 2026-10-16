@@ -27,6 +27,7 @@ function eventEngine(events) {
     reset() {
       position = 0;
     },
+    dispose() {},
     isDone: () => position === events.length,
   };
 }
