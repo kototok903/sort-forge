@@ -138,10 +138,10 @@ export function Sidebar({
               className="w-full"
             >
               <ToggleGroupItem value="pregen" className="flex-1">
-                Pregen (V1)
+                Pregen
               </ToggleGroupItem>
               <ToggleGroupItem value="live" className="flex-1">
-                Live (V2)
+                Live
               </ToggleGroupItem>
             </ToggleGroup>
           </FieldSet>
