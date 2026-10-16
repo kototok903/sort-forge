@@ -4,8 +4,9 @@
 //! Used in Python's sort() and Java's Arrays.sort(). Divides the array
 //! into small "runs" which are sorted with insertion sort, then merged.
 
-use super::{recorded_buffer::RecordedBuffer, saved_value::SavedValue, PregenSort};
+use super::PregenSort;
 use crate::events::{ElementRef, SortEvent, MAIN_ARRAY_ID};
+use crate::storage::{SavedBuffer, SavedValue};
 
 pub struct Timsort;
 
@@ -35,8 +36,8 @@ impl PregenSort for Timsort {
 
         if min_run < n {
             let (left_capacity, right_capacity) = buffer_capacities(n, min_run);
-            let mut left_buffer = RecordedBuffer::new(2, left_capacity, &mut events);
-            let mut right_buffer = RecordedBuffer::new(3, right_capacity, &mut events);
+            let mut left_buffer = SavedBuffer::new(2, left_capacity, &mut events);
+            let mut right_buffer = SavedBuffer::new(3, right_capacity, &mut events);
             let mut size = min_run;
             while size < n {
                 for left in (0..n).step_by(2 * size) {
@@ -142,8 +143,8 @@ fn merge(
     lo: usize,
     mid: usize,
     hi: usize,
-    left: &mut RecordedBuffer,
-    right: &mut RecordedBuffer,
+    left: &mut SavedBuffer,
+    right: &mut SavedBuffer,
     events: &mut Vec<SortEvent>,
 ) {
     let left_len = mid - lo + 1;

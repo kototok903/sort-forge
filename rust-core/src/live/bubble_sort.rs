@@ -1,4 +1,4 @@
-//! Bubble Sort stepper for V2 (Live) engine.
+//! Bubble Sort stepper for Live engine.
 
 use crate::events::{ElementRef, SortEvent};
 use super::Stepper;

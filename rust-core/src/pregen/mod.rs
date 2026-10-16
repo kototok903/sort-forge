@@ -4,9 +4,6 @@
 //! and collect all events into a vector. Optimized for simplicity and
 //! timeline scrubbing, but uses O(N²) memory for events.
 
-mod recorded_buffer;
-mod saved_value;
-
 pub mod binary_insertion_sort;
 pub mod bitonic_sort;
 pub mod bubble_sort;

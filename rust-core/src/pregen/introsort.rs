@@ -4,8 +4,9 @@
 //! heapsort when the recursion depth exceeds a level based on log(n).
 //! Falls back to insertion sort for small subarrays. Used in C++ STL.
 
-use super::{saved_value::SavedValue, PregenSort};
+use super::PregenSort;
 use crate::events::{ElementRef, SortEvent, MAIN_ARRAY_ID};
+use crate::storage::SavedValue;
 
 pub struct Introsort;
 

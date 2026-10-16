@@ -4,8 +4,9 @@
 //! Uses counting sort as a stable subroutine for each digit.
 //! Only works with non-negative integers.
 
-use super::{recorded_buffer::RecordedBuffer, PregenSort};
+use super::PregenSort;
 use crate::events::{SortEvent, MAIN_ARRAY_ID};
+use crate::storage::SavedBuffer;
 
 pub struct RadixLsdSort;
 
@@ -30,7 +31,7 @@ impl PregenSort for RadixLsdSort {
             return events;
         }
 
-        let mut output = RecordedBuffer::new(1, n, &mut events);
+        let mut output = SavedBuffer::new(1, n, &mut events);
 
         // Process each digit position
         let mut exp = 1;
@@ -52,7 +53,7 @@ impl PregenSort for RadixLsdSort {
 fn counting_sort_by_digit(
     array: &mut [i32],
     exp: i32,
-    output: &mut RecordedBuffer,
+    output: &mut SavedBuffer,
     events: &mut Vec<SortEvent>,
 ) {
     let n = array.len();

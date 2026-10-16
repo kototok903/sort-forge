@@ -4,8 +4,9 @@
 //! Uses a gap sequence that decreases to 1. This implementation uses the
 //! original Shell sequence (n/2, n/4, ..., 1).
 
-use super::{saved_value::SavedValue, PregenSort};
+use super::PregenSort;
 use crate::events::{ElementRef, SortEvent};
+use crate::storage::SavedValue;
 
 pub struct ShellSort;
 

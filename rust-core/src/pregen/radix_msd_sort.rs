@@ -3,8 +3,9 @@
 //! Processes digits from most significant to least significant.
 //! Recursively sorts each bucket. Only works with non-negative integers.
 
-use super::{recorded_buffer::RecordedBuffer, PregenSort};
+use super::PregenSort;
 use crate::events::{SortEvent, MAIN_ARRAY_ID};
+use crate::storage::SavedBuffer;
 
 pub struct RadixMsdSort;
 
@@ -36,7 +37,7 @@ impl PregenSort for RadixMsdSort {
         }
 
         // Start recursive MSD sort
-        let mut temp = RecordedBuffer::new(1, n, &mut events);
+        let mut temp = SavedBuffer::new(1, n, &mut events);
         msd_sort(array, 0, n, max_exp, &mut temp, &mut events);
         temp.remove(&mut events);
 
@@ -51,7 +52,7 @@ fn msd_sort(
     lo: usize,
     hi: usize,
     exp: i32,
-    temp: &mut RecordedBuffer,
+    temp: &mut SavedBuffer,
     events: &mut Vec<SortEvent>,
 ) {
     if hi <= lo + 1 || exp == 0 {

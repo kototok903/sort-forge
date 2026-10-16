@@ -2,13 +2,13 @@
 
 use crate::events::{ArrayId, ElementRef, ElementValue, SortEvent};
 
-pub(super) struct RecordedBuffer {
+pub(crate) struct SavedBuffer {
     arr_id: ArrayId,
     values: Vec<ElementValue>,
 }
 
-impl RecordedBuffer {
-    pub(super) fn new(arr_id: ArrayId, length: usize, events: &mut Vec<SortEvent>) -> Self {
+impl SavedBuffer {
+    pub(crate) fn new(arr_id: ArrayId, length: usize, events: &mut Vec<SortEvent>) -> Self {
         events.push(SortEvent::AddArray { arr_id, length });
         Self {
             arr_id,
@@ -16,18 +16,18 @@ impl RecordedBuffer {
         }
     }
 
-    pub(super) fn reference(&self, idx: usize) -> ElementRef {
+    pub(crate) fn reference(&self, idx: usize) -> ElementRef {
         ElementRef {
             arr_id: self.arr_id,
             idx,
         }
     }
 
-    pub(super) fn value(&self, idx: usize) -> i32 {
+    pub(crate) fn value(&self, idx: usize) -> i32 {
         self.values[idx].expect("scratch slot must be initialized before reading")
     }
 
-    pub(super) fn copy_from(
+    pub(crate) fn copy_from(
         &mut self,
         array: &[i32],
         src: usize,
@@ -44,7 +44,7 @@ impl RecordedBuffer {
         self.values[dest] = Some(value);
     }
 
-    pub(super) fn copy_to(
+    pub(crate) fn copy_to(
         &self,
         array: &mut [i32],
         src: usize,
@@ -61,7 +61,7 @@ impl RecordedBuffer {
         array[dest] = value;
     }
 
-    pub(super) fn enter_range(&self, length: usize, events: &mut Vec<SortEvent>) {
+    pub(crate) fn enter_range(&self, length: usize, events: &mut Vec<SortEvent>) {
         assert!(length > 0 && length <= self.values.len());
         events.push(SortEvent::EnterRange {
             arr_id: self.arr_id,
@@ -70,7 +70,7 @@ impl RecordedBuffer {
         });
     }
 
-    pub(super) fn exit_range(&self, length: usize, events: &mut Vec<SortEvent>) {
+    pub(crate) fn exit_range(&self, length: usize, events: &mut Vec<SortEvent>) {
         events.push(SortEvent::ExitRange {
             arr_id: self.arr_id,
             lo: 0,
@@ -78,13 +78,13 @@ impl RecordedBuffer {
         });
     }
 
-    pub(super) fn consume(&mut self, events: &mut Vec<SortEvent>) {
+    pub(crate) fn consume(&mut self, events: &mut Vec<SortEvent>) {
         events.push(SortEvent::ConsumeArray {
             arr_id: self.arr_id,
         });
     }
 
-    pub(super) fn remove(self, events: &mut Vec<SortEvent>) {
+    pub(crate) fn remove(self, events: &mut Vec<SortEvent>) {
         events.push(SortEvent::RemoveArray {
             arr_id: self.arr_id,
         });

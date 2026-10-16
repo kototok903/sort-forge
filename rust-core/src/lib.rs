@@ -1,6 +1,7 @@
 pub mod events;
 pub mod live;
 pub mod pregen;
+mod storage;
 
 use events::SortEvent;
 use pregen::Algorithm;

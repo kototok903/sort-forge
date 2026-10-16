@@ -3,8 +3,9 @@
 //! Uses binary search to find the insertion position, reducing comparisons
 //! from O(n) to O(log n) per element, though shifts remain O(n).
 
-use super::{saved_value::SavedValue, PregenSort};
+use super::PregenSort;
 use crate::events::{ElementRef, SortEvent};
+use crate::storage::SavedValue;
 
 pub struct BinaryInsertionSort;
 

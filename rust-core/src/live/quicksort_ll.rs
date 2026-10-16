@@ -1,4 +1,4 @@
-//! QuickSort (LL - Lomuto partition) stepper for V2 (Live) engine.
+//! QuickSort (LL - Lomuto partition) stepper for Live engine.
 //!
 //! Uses explicit stack instead of recursion for state machine approach.
 

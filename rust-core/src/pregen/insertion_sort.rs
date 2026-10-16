@@ -1,7 +1,8 @@
 //! Insertion Sort implementation for V1 (Pregeneration) engine.
 
-use super::{saved_value::SavedValue, PregenSort};
+use super::PregenSort;
 use crate::events::{ElementRef, SortEvent};
+use crate::storage::SavedValue;
 
 pub struct InsertionSort;
 

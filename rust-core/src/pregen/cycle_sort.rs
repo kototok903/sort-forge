@@ -4,8 +4,9 @@
 //! where writes are expensive (e.g., flash memory). Each element is
 //! moved at most once to its final position.
 
-use super::{saved_value::SavedValue, PregenSort};
+use super::PregenSort;
 use crate::events::{ElementRef, SortEvent};
+use crate::storage::SavedValue;
 
 pub struct CycleSort;
 
