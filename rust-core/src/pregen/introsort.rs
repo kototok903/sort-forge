@@ -4,7 +4,10 @@
 //! heapsort when the recursion depth exceeds a level based on log(n).
 //! Falls back to insertion sort for small subarrays. Used in C++ STL.
 
-use super::PregenSort;
+use super::{
+    helpers::{heap_sort_range, insertion_sort_range},
+    PregenSort,
+};
 use crate::events::{ElementRef, SortEvent, MAIN_ARRAY_ID};
 use crate::storage::SavedValue;
 
@@ -59,7 +62,7 @@ fn introsort_recursive(
 
     // Switch to heapsort if depth limit reached
     if depth_limit == 0 {
-        heapsort_range(array, lo, hi, events);
+        heap_sort_range(array, lo, hi, events);
         return;
     }
 
@@ -190,107 +193,6 @@ fn partition(array: &mut [i32], lo: usize, hi: usize, events: &mut Vec<SortEvent
     array.swap(i, hi - 1);
 
     i
-}
-
-/// Insertion sort for a range.
-fn insertion_sort_range(
-    array: &mut [i32],
-    lo: usize,
-    hi: usize,
-    saved: &mut SavedValue,
-    events: &mut Vec<SortEvent>,
-) {
-    for i in (lo + 1)..=hi {
-        let value = saved.save_from(array, i, events);
-        let mut j = i;
-
-        while j > lo {
-            events.push(SortEvent::Compare {
-                i: ElementRef::main(j - 1),
-                j: saved.reference(),
-            });
-
-            if array[j - 1] > value {
-                events.push(SortEvent::Copy {
-                    src: ElementRef::main(j - 1),
-                    dest: ElementRef::main(j),
-                    old_val: Some(array[j]),
-                    new_val: Some(array[j - 1]),
-                });
-                array[j] = array[j - 1];
-                j -= 1;
-            } else {
-                break;
-            }
-        }
-
-        if j != i {
-            saved.write_to(array, j, events);
-        }
-        saved.consume(events);
-    }
-}
-
-/// Heapsort for a range.
-fn heapsort_range(array: &mut [i32], lo: usize, hi: usize, events: &mut Vec<SortEvent>) {
-    let n = hi - lo + 1;
-
-    // Build max heap
-    for i in (0..n / 2).rev() {
-        sift_down(array, lo, i, n, events);
-    }
-
-    // Extract elements
-    for end in (1..n).rev() {
-        events.push(SortEvent::Swap {
-            i: ElementRef::main(lo),
-            j: ElementRef::main(lo + end),
-        });
-        array.swap(lo, lo + end);
-        sift_down(array, lo, 0, end, events);
-    }
-}
-
-/// Sift down for heapsort within a range.
-fn sift_down(array: &mut [i32], base: usize, root: usize, end: usize, events: &mut Vec<SortEvent>) {
-    let mut current = root;
-
-    loop {
-        let left = 2 * current + 1;
-        let right = 2 * current + 2;
-        let mut largest = current;
-
-        if left < end {
-            events.push(SortEvent::Compare {
-                i: ElementRef::main(base + largest),
-                j: ElementRef::main(base + left),
-            });
-            if array[base + left] > array[base + largest] {
-                largest = left;
-            }
-        }
-
-        if right < end {
-            events.push(SortEvent::Compare {
-                i: ElementRef::main(base + largest),
-                j: ElementRef::main(base + right),
-            });
-            if array[base + right] > array[base + largest] {
-                largest = right;
-            }
-        }
-
-        if largest != current {
-            events.push(SortEvent::Swap {
-                i: ElementRef::main(base + current),
-                j: ElementRef::main(base + largest),
-            });
-            array.swap(base + current, base + largest);
-            current = largest;
-        } else {
-            break;
-        }
-    }
 }
 
 #[cfg(test)]

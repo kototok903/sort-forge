@@ -3,8 +3,8 @@
 //! Builds a max-heap and repeatedly extracts the maximum element.
 //! In-place with O(n log n) time complexity.
 
-use crate::events::{ElementRef, SortEvent};
-use super::PregenSort;
+use super::{helpers::heap_sort_range, PregenSort};
+use crate::events::SortEvent;
 
 pub struct HeapSort;
 
@@ -18,72 +18,10 @@ impl PregenSort for HeapSort {
             return events;
         }
 
-        // Build max heap (heapify)
-        for i in (0..n / 2).rev() {
-            sift_down(array, i, n, &mut events);
-        }
-
-        // Extract elements from heap one by one
-        for end in (1..n).rev() {
-            // Move current root (max) to end
-            events.push(SortEvent::Swap {
-                i: ElementRef::main(0),
-                j: ElementRef::main(end),
-            });
-            array.swap(0, end);
-
-            // Restore heap property for reduced heap
-            sift_down(array, 0, end, &mut events);
-        }
+        heap_sort_range(array, 0, n - 1, &mut events);
 
         events.push(SortEvent::Done);
         events
-    }
-}
-
-/// Sift down element at index `root` to maintain heap property.
-/// Only considers elements in range [0, end).
-fn sift_down(array: &mut [i32], root: usize, end: usize, events: &mut Vec<SortEvent>) {
-    let mut current = root;
-
-    loop {
-        let left = 2 * current + 1;
-        let right = 2 * current + 2;
-        let mut largest = current;
-
-        // Compare with left child
-        if left < end {
-            events.push(SortEvent::Compare {
-                i: ElementRef::main(largest),
-                j: ElementRef::main(left),
-            });
-            if array[left] > array[largest] {
-                largest = left;
-            }
-        }
-
-        // Compare with right child
-        if right < end {
-            events.push(SortEvent::Compare {
-                i: ElementRef::main(largest),
-                j: ElementRef::main(right),
-            });
-            if array[right] > array[largest] {
-                largest = right;
-            }
-        }
-
-        // If largest is not root, swap and continue
-        if largest != current {
-            events.push(SortEvent::Swap {
-                i: ElementRef::main(current),
-                j: ElementRef::main(largest),
-            });
-            array.swap(current, largest);
-            current = largest;
-        } else {
-            break;
-        }
     }
 }
 

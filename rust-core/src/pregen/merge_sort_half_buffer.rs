@@ -5,15 +5,9 @@
 
 use super::PregenSort;
 use crate::events::{ArrayId, ElementRef, SortEvent, MAIN_ARRAY_ID};
+use crate::storage::SavedBuffer;
 
 const AUX_ARRAY_ID: ArrayId = 1;
-
-fn auxiliary(idx: usize) -> ElementRef {
-    ElementRef {
-        arr_id: AUX_ARRAY_ID,
-        idx,
-    }
-}
 
 pub struct MergeSortHalfBuffer;
 
@@ -27,18 +21,11 @@ impl PregenSort for MergeSortHalfBuffer {
             return events;
         }
 
-        // Reserve once. Slots are initialized only when a left half is copied.
-        let capacity = n.div_ceil(2);
-        let mut aux = Vec::with_capacity(capacity);
-        events.push(SortEvent::AddArray {
-            arr_id: AUX_ARRAY_ID,
-            length: capacity,
-        });
+        // Reuse one buffer; each slot starts empty until copied into.
+        let mut aux = SavedBuffer::new(AUX_ARRAY_ID, n.div_ceil(2), &mut events);
         merge_sort_recursive(array, &mut aux, 0, n - 1, &mut events);
 
-        events.push(SortEvent::RemoveArray {
-            arr_id: AUX_ARRAY_ID,
-        });
+        aux.remove(&mut events);
         events.push(SortEvent::Done);
         events
     }
@@ -46,7 +33,7 @@ impl PregenSort for MergeSortHalfBuffer {
 
 fn merge_sort_recursive(
     array: &mut [i32],
-    aux: &mut Vec<i32>,
+    aux: &mut SavedBuffer,
     lo: usize,
     hi: usize,
     events: &mut Vec<SortEvent>,
@@ -81,31 +68,16 @@ fn merge_sort_recursive(
 
 fn merge(
     array: &mut [i32],
-    aux: &mut Vec<i32>,
+    aux: &mut SavedBuffer,
     lo: usize,
     mid: usize,
     hi: usize,
     events: &mut Vec<SortEvent>,
 ) {
     let left_len = mid - lo + 1;
-    events.push(SortEvent::EnterRange {
-        arr_id: AUX_ARRAY_ID,
-        lo: 0,
-        hi: left_len - 1,
-    });
+    aux.enter_range(0, left_len - 1, events);
     for idx in 0..left_len {
-        let value = array[lo + idx];
-        events.push(SortEvent::Copy {
-            src: ElementRef::main(lo + idx),
-            dest: auxiliary(idx),
-            old_val: aux.get(idx).copied(),
-            new_val: Some(value),
-        });
-        if idx < aux.len() {
-            aux[idx] = value;
-        } else {
-            aux.push(value);
-        }
+        aux.copy_from(array, lo + idx, idx, events);
     }
 
     let mut i = 0;
@@ -114,42 +86,31 @@ fn merge(
     while i < left_len {
         if j <= hi {
             events.push(SortEvent::Compare {
-                i: auxiliary(i),
+                i: aux.reference(i),
                 j: ElementRef::main(j),
             });
         }
-        let (src, value) = if j > hi || aux[i] <= array[j] {
-            let src = auxiliary(i);
-            let value = aux[i];
+        // Equal-value transfers are still real writes. Ties choose left for stability.
+        if j > hi || aux.value(i) <= array[j] {
+            aux.copy_to(array, i, k, events);
             i += 1;
-            (src, value)
         } else {
             // With left values remaining, writes cannot overtake unread right values.
             debug_assert!(k < j);
-            let src = ElementRef::main(j);
-            let value = array[j];
+            events.push(SortEvent::Copy {
+                src: ElementRef::main(j),
+                dest: ElementRef::main(k),
+                old_val: Some(array[k]),
+                new_val: Some(array[j]),
+            });
+            array[k] = array[j];
             j += 1;
-            (src, value)
-        };
-        // Equal-value transfers are still real writes. Ties choose left for stability.
-        events.push(SortEvent::Copy {
-            src,
-            dest: ElementRef::main(k),
-            old_val: Some(array[k]),
-            new_val: Some(value),
-        });
-        array[k] = value;
+        }
         k += 1;
     }
     // Once left is exhausted, the right tail is already in its final position.
-    events.push(SortEvent::ConsumeArray {
-        arr_id: AUX_ARRAY_ID,
-    });
-    events.push(SortEvent::ExitRange {
-        arr_id: AUX_ARRAY_ID,
-        lo: 0,
-        hi: left_len - 1,
-    });
+    aux.consume(events);
+    aux.exit_range(0, left_len - 1, events);
 }
 
 #[cfg(test)]

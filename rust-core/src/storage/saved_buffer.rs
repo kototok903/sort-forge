@@ -61,20 +61,22 @@ impl SavedBuffer {
         array[dest] = value;
     }
 
-    pub(crate) fn enter_range(&self, length: usize, events: &mut Vec<SortEvent>) {
-        assert!(length > 0 && length <= self.values.len());
+    /// Record an inclusive active range [lo, hi].
+    pub(crate) fn enter_range(&self, lo: usize, hi: usize, events: &mut Vec<SortEvent>) {
+        assert!(lo <= hi && hi < self.values.len());
         events.push(SortEvent::EnterRange {
             arr_id: self.arr_id,
-            lo: 0,
-            hi: length - 1,
+            lo,
+            hi,
         });
     }
 
-    pub(crate) fn exit_range(&self, length: usize, events: &mut Vec<SortEvent>) {
+    pub(crate) fn exit_range(&self, lo: usize, hi: usize, events: &mut Vec<SortEvent>) {
+        assert!(lo <= hi && hi < self.values.len());
         events.push(SortEvent::ExitRange {
             arr_id: self.arr_id,
-            lo: 0,
-            hi: length - 1,
+            lo,
+            hi,
         });
     }
 

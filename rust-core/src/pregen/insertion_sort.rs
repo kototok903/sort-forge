@@ -1,7 +1,7 @@
 //! Insertion Sort implementation for V1 (Pregeneration) engine.
 
-use super::PregenSort;
-use crate::events::{ElementRef, SortEvent};
+use super::{helpers::insertion_sort_range, PregenSort};
+use crate::events::SortEvent;
 use crate::storage::SavedValue;
 
 pub struct InsertionSort;
@@ -18,38 +18,7 @@ impl PregenSort for InsertionSort {
 
         let mut saved = SavedValue::new(1, &mut events);
 
-        for i in 1..n {
-            let value = saved.save_from(array, i, &mut events);
-            let mut j = i;
-
-            // Find insertion position and shift elements right
-            while j > 0 {
-                events.push(SortEvent::Compare {
-                    i: ElementRef::main(j - 1),
-                    j: saved.reference(),
-                });
-
-                if array[j - 1] > value {
-                    // Shift element right
-                    events.push(SortEvent::Copy {
-                        src: ElementRef::main(j - 1),
-                        dest: ElementRef::main(j),
-                        old_val: Some(array[j]),
-                        new_val: Some(array[j - 1]),
-                    });
-                    array[j] = array[j - 1];
-                    j -= 1;
-                } else {
-                    break;
-                }
-            }
-
-            // Insert value at final position (only if it moved)
-            if j != i {
-                saved.write_to(array, j, &mut events);
-            }
-            saved.consume(&mut events);
-        }
+        insertion_sort_range(array, 0, n - 1, &mut saved, &mut events);
 
         saved.remove(&mut events);
         events.push(SortEvent::Done);

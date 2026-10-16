@@ -50,9 +50,23 @@ impl QuickSortLLStepper {
         }
     }
 
-    /// Advance by one semantic operation, applying only the returned mutation.
-    /// Done is emitted once; subsequent calls return None.
-    pub fn next_event(&mut self, arr: &mut [i32]) -> Option<SortEvent> {
+    fn scan_phase(state: PartitionState) -> QuickSortPhase {
+        if state.j < state.hi {
+            QuickSortPhase::Compare(state)
+        } else if state.i != state.hi {
+            QuickSortPhase::PlacePivot(state)
+        } else {
+            QuickSortPhase::ExitRange {
+                lo: state.lo,
+                hi: state.hi,
+                pivot_idx: state.i,
+            }
+        }
+    }
+}
+
+impl Stepper for QuickSortLLStepper {
+    fn next_event(&mut self, arr: &mut [i32]) -> Option<SortEvent> {
         match self.phase {
             QuickSortPhase::EnterRange { lo, hi } => {
                 self.phase = QuickSortPhase::Compare(PartitionState {
@@ -132,28 +146,6 @@ impl QuickSortLLStepper {
             }
             QuickSortPhase::Finished => None,
         }
-    }
-
-    fn scan_phase(state: PartitionState) -> QuickSortPhase {
-        if state.j < state.hi {
-            QuickSortPhase::Compare(state)
-        } else if state.i != state.hi {
-            QuickSortPhase::PlacePivot(state)
-        } else {
-            QuickSortPhase::ExitRange {
-                lo: state.lo,
-                hi: state.hi,
-                pivot_idx: state.i,
-            }
-        }
-    }
-}
-
-impl Stepper for QuickSortLLStepper {
-    fn step(&mut self, arr: &mut [i32], limit: usize) -> Vec<SortEvent> {
-        std::iter::from_fn(|| self.next_event(arr))
-            .take(limit)
-            .collect()
     }
 
     fn is_done(&self) -> bool {

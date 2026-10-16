@@ -4,6 +4,8 @@
 //! and collect all events into a vector. Optimized for simplicity and
 //! timeline scrubbing, but uses O(N²) memory for events.
 
+mod helpers;
+
 pub mod binary_insertion_sort;
 pub mod bitonic_sort;
 pub mod bubble_sort;
@@ -101,7 +103,9 @@ impl Algorithm {
             Algorithm::Bubble => bubble_sort::BubbleSort::MAX_ARRAY_SIZE,
             Algorithm::Selection => selection_sort::SelectionSort::MAX_ARRAY_SIZE,
             Algorithm::Insertion => insertion_sort::InsertionSort::MAX_ARRAY_SIZE,
-            Algorithm::BinaryInsertion => binary_insertion_sort::BinaryInsertionSort::MAX_ARRAY_SIZE,
+            Algorithm::BinaryInsertion => {
+                binary_insertion_sort::BinaryInsertionSort::MAX_ARRAY_SIZE
+            }
             Algorithm::Cocktail => cocktail_sort::CocktailSort::MAX_ARRAY_SIZE,
             Algorithm::OddEven => odd_even_sort::OddEvenSort::MAX_ARRAY_SIZE,
             Algorithm::Gnome => gnome_sort::GnomeSort::MAX_ARRAY_SIZE,
@@ -113,7 +117,9 @@ impl Algorithm {
             Algorithm::QuickSortLL => quicksort_ll::QuickSortLL::MAX_ARRAY_SIZE,
             Algorithm::QuickSortLR => quicksort_lr::QuickSortLR::MAX_ARRAY_SIZE,
             Algorithm::MergeSort => merge_sort::MergeSort::MAX_ARRAY_SIZE,
-            Algorithm::MergeSortHalfBuffer => merge_sort_half_buffer::MergeSortHalfBuffer::MAX_ARRAY_SIZE,
+            Algorithm::MergeSortHalfBuffer => {
+                merge_sort_half_buffer::MergeSortHalfBuffer::MAX_ARRAY_SIZE
+            }
             Algorithm::HeapSort => heap_sort::HeapSort::MAX_ARRAY_SIZE,
             Algorithm::Timsort => timsort::Timsort::MAX_ARRAY_SIZE,
             Algorithm::IntroSort => introsort::Introsort::MAX_ARRAY_SIZE,
@@ -128,7 +134,9 @@ impl Algorithm {
             if size > max {
                 return Err(format!(
                     "{} supports at most {} elements (received {})",
-                    self.as_str(), max, size
+                    self.as_str(),
+                    max,
+                    size
                 ));
             }
         }

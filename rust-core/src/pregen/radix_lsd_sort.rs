@@ -62,7 +62,7 @@ fn counting_sort_by_digit(
         lo: 0,
         hi: n - 1,
     });
-    output.enter_range(n, events);
+    output.enter_range(0, n - 1, events);
     let mut count = vec![0usize; RADIX as usize];
 
     // Count occurrences of each digit
@@ -89,7 +89,7 @@ fn counting_sort_by_digit(
         output.copy_to(array, idx, idx, events);
     }
     output.consume(events);
-    output.exit_range(n, events);
+    output.exit_range(0, n - 1, events);
     events.push(SortEvent::ExitRange {
         arr_id: MAIN_ARRAY_ID,
         lo: 0,

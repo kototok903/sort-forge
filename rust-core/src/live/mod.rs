@@ -6,18 +6,25 @@
 pub mod bubble_sort;
 pub mod quicksort_ll;
 
-use wasm_bindgen::prelude::*;
 use crate::events::SortEvent;
+use wasm_bindgen::prelude::*;
 
 pub use bubble_sort::BubbleSortStepper;
 pub use quicksort_ll::QuickSortLLStepper;
 
 /// Trait for live stepping sorting algorithms.
 pub trait Stepper {
-    /// Execute up to `limit` steps, return events generated.
-    fn step(&mut self, arr: &mut [i32], limit: usize) -> Vec<SortEvent>;
+    /// Advance one event.
+    fn next_event(&mut self, arr: &mut [i32]) -> Option<SortEvent>;
 
-    /// Check if sort is complete.
+    /// Collect up to `limit` events.
+    fn step(&mut self, arr: &mut [i32], limit: usize) -> Vec<SortEvent> {
+        std::iter::from_fn(|| self.next_event(arr))
+            .take(limit)
+            .collect()
+    }
+
+    /// Whether the event stream is exhausted.
     fn is_done(&self) -> bool;
 }
 
@@ -39,8 +46,8 @@ impl LiveStepper {
     /// Create a new live stepper for the given algorithm and array.
     #[wasm_bindgen(constructor)]
     pub fn new(algorithm: &str, array: JsValue) -> Result<LiveStepper, JsValue> {
-        let arr: Vec<i32> = serde_wasm_bindgen::from_value(array)
-            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let arr: Vec<i32> =
+            serde_wasm_bindgen::from_value(array).map_err(|e| JsValue::from_str(&e.to_string()))?;
 
         let inner = match algorithm.to_lowercase().as_str() {
             "bubble" | "bubblesort" | "bubble_sort" => {
@@ -49,7 +56,12 @@ impl LiveStepper {
             "quicksort_ll" | "quicksortll" | "quick_sort_ll" => {
                 StepperKind::QuickSortLL(QuickSortLLStepper::new(arr.len()))
             }
-            _ => return Err(JsValue::from_str(&format!("Unknown live algorithm: {}", algorithm))),
+            _ => {
+                return Err(JsValue::from_str(&format!(
+                    "Unknown live algorithm: {}",
+                    algorithm
+                )))
+            }
         };
 
         Ok(LiveStepper { inner, arr })
@@ -75,8 +87,7 @@ impl LiveStepper {
 
     /// Get current array state.
     pub fn get_array(&self) -> Result<JsValue, JsValue> {
-        serde_wasm_bindgen::to_value(&self.arr)
-            .map_err(|e| JsValue::from_str(&e.to_string()))
+        serde_wasm_bindgen::to_value(&self.arr).map_err(|e| JsValue::from_str(&e.to_string()))
     }
 }
 

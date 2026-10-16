@@ -4,16 +4,10 @@
 //! Uses EnterRange/ExitRange events to visualize the recursive structure.
 
 use super::PregenSort;
-use crate::events::{ArrayId, ElementRef, SortEvent, MAIN_ARRAY_ID};
+use crate::events::{ArrayId, SortEvent, MAIN_ARRAY_ID};
+use crate::storage::SavedBuffer;
 
 const AUX_ARRAY_ID: ArrayId = 1;
-
-fn auxiliary(idx: usize) -> ElementRef {
-    ElementRef {
-        arr_id: AUX_ARRAY_ID,
-        idx,
-    }
-}
 
 pub struct MergeSort;
 
@@ -27,17 +21,11 @@ impl PregenSort for MergeSort {
             return events;
         }
 
-        // Reserve once; recursive merges initialize the prefix before any reads.
-        let mut aux = Vec::with_capacity(n);
-        events.push(SortEvent::AddArray {
-            arr_id: AUX_ARRAY_ID,
-            length: n,
-        });
+        // Reuse one buffer; each slot starts empty until copied into.
+        let mut aux = SavedBuffer::new(AUX_ARRAY_ID, n, &mut events);
         merge_sort_recursive(array, &mut aux, 0, n - 1, &mut events);
 
-        events.push(SortEvent::RemoveArray {
-            arr_id: AUX_ARRAY_ID,
-        });
+        aux.remove(&mut events);
         events.push(SortEvent::Done);
         events
     }
@@ -45,7 +33,7 @@ impl PregenSort for MergeSort {
 
 fn merge_sort_recursive(
     array: &mut [i32],
-    aux: &mut Vec<i32>,
+    aux: &mut SavedBuffer,
     lo: usize,
     hi: usize,
     events: &mut Vec<SortEvent>,
@@ -80,31 +68,15 @@ fn merge_sort_recursive(
 
 fn merge(
     array: &mut [i32],
-    aux: &mut Vec<i32>,
+    aux: &mut SavedBuffer,
     lo: usize,
     mid: usize,
     hi: usize,
     events: &mut Vec<SortEvent>,
 ) {
-    events.push(SortEvent::EnterRange {
-        arr_id: AUX_ARRAY_ID,
-        lo,
-        hi,
-    });
+    aux.enter_range(lo, hi, events);
     for idx in lo..=hi {
-        events.push(SortEvent::Copy {
-            src: ElementRef::main(idx),
-            dest: auxiliary(idx),
-            old_val: aux.get(idx).copied(),
-            new_val: Some(array[idx]),
-        });
-        if idx < aux.len() {
-            aux[idx] = array[idx];
-        } else {
-            // Left-to-right recursion initializes new positions consecutively.
-            assert_eq!(idx, aux.len());
-            aux.push(array[idx]);
-        }
+        aux.copy_from(array, idx, idx, events);
     }
 
     let mut i = lo;
@@ -120,10 +92,10 @@ fn merge(
             idx
         } else {
             events.push(SortEvent::Compare {
-                i: auxiliary(i),
-                j: auxiliary(j),
+                i: aux.reference(i),
+                j: aux.reference(j),
             });
-            if aux[i] <= aux[j] {
+            if aux.value(i) <= aux.value(j) {
                 let idx = i;
                 i += 1;
                 idx
@@ -134,22 +106,10 @@ fn merge(
             }
         };
         // Equal-value transfers are still real writes.
-        events.push(SortEvent::Copy {
-            src: auxiliary(src),
-            dest: ElementRef::main(k),
-            old_val: Some(array[k]),
-            new_val: Some(aux[src]),
-        });
-        array[k] = aux[src];
+        aux.copy_to(array, src, k, events);
     }
-    events.push(SortEvent::ConsumeArray {
-        arr_id: AUX_ARRAY_ID,
-    });
-    events.push(SortEvent::ExitRange {
-        arr_id: AUX_ARRAY_ID,
-        lo,
-        hi,
-    });
+    aux.consume(events);
+    aux.exit_range(lo, hi, events);
 }
 
 #[cfg(test)]

@@ -31,9 +31,21 @@ impl BubbleSortStepper {
         }
     }
 
-    /// Advance by one semantic operation, applying only the returned mutation.
-    /// Done is emitted once; subsequent calls return None.
-    pub fn next_event(&mut self, arr: &mut [i32]) -> Option<SortEvent> {
+    fn advance_pair(&mut self, left: usize) {
+        if left + 1 < self.pass_end {
+            self.phase = BubblePhase::Compare { left: left + 1 };
+        } else if !self.swapped || self.pass_end == 1 {
+            self.phase = BubblePhase::Done;
+        } else {
+            self.pass_end -= 1;
+            self.swapped = false;
+            self.phase = BubblePhase::Compare { left: 0 };
+        }
+    }
+}
+
+impl Stepper for BubbleSortStepper {
+    fn next_event(&mut self, arr: &mut [i32]) -> Option<SortEvent> {
         match self.phase {
             BubblePhase::Compare { left } => {
                 if arr[left] > arr[left + 1] {
@@ -61,26 +73,6 @@ impl BubbleSortStepper {
             }
             BubblePhase::Finished => None,
         }
-    }
-
-    fn advance_pair(&mut self, left: usize) {
-        if left + 1 < self.pass_end {
-            self.phase = BubblePhase::Compare { left: left + 1 };
-        } else if !self.swapped || self.pass_end == 1 {
-            self.phase = BubblePhase::Done;
-        } else {
-            self.pass_end -= 1;
-            self.swapped = false;
-            self.phase = BubblePhase::Compare { left: 0 };
-        }
-    }
-}
-
-impl Stepper for BubbleSortStepper {
-    fn step(&mut self, arr: &mut [i32], limit: usize) -> Vec<SortEvent> {
-        std::iter::from_fn(|| self.next_event(arr))
-            .take(limit)
-            .collect()
     }
 
     fn is_done(&self) -> bool {

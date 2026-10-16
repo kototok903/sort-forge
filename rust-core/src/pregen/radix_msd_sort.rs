@@ -79,7 +79,7 @@ fn msd_sort(
     }
 
     // Store original positions for stable distribution
-    temp.enter_range(hi - lo, events);
+    temp.enter_range(0, hi - lo - 1, events);
     let boundaries = count.clone();
     for i in lo..hi {
         let digit = ((array[i] / exp) % RADIX as i32) as usize;
@@ -91,7 +91,7 @@ fn msd_sort(
         temp.copy_to(array, idx, lo + idx, events);
     }
     temp.consume(events);
-    temp.exit_range(hi - lo, events);
+    temp.exit_range(0, hi - lo - 1, events);
 
     // Exit range
     events.push(SortEvent::ExitRange {
