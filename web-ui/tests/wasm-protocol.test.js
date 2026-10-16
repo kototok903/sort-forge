@@ -8,6 +8,7 @@ import {
   get_pregen_algorithm_metadata,
   get_live_algorithms,
   initSync,
+  LiveStepper,
   pregen_sort_with_result,
   pregen_sort,
 } from "../../rust-core/pkg/sort_forge_core.js";
@@ -83,6 +84,186 @@ function checkProtocol(events, length) {
 }
 
 const inputs = [[], [0], [5, 3, 5, 1, 0, 2], [5, 4, 3, 2, 1], [0, 1, 2, 3, 4]];
+
+test("live bubble Wasm separates comparison, swap, and completion across single-event batches", () => {
+  const stepper = new LiveStepper("bubble", [2, 1]);
+  try {
+    expect(stepper.step(0)).toEqual([]);
+    expect(stepper.is_done()).toBe(false);
+    expect(stepper.step(1)).toEqual([
+      { type: "Compare", i: { arrId: 0, idx: 0 }, j: { arrId: 0, idx: 1 } },
+    ]);
+    expect(stepper.get_array()).toEqual([2, 1]);
+    expect(stepper.step(1)).toEqual([
+      { type: "Swap", i: { arrId: 0, idx: 0 }, j: { arrId: 0, idx: 1 } },
+    ]);
+    expect(stepper.get_array()).toEqual([1, 2]);
+    expect(stepper.is_done()).toBe(false);
+    expect(stepper.step(1)).toEqual([{ type: "Done" }]);
+    expect(stepper.is_done()).toBe(true);
+    expect(stepper.step(200)).toEqual([]);
+  } finally {
+    stepper.free();
+  }
+});
+
+test("live bubble completes small inputs and batch boundaries, then supports rewind and reset", async () => {
+  const inputs = [
+    [],
+    [42],
+    [2, 1],
+    ...[200, 201, 202, 601].map((length) =>
+      Array.from({ length }, (_, idx) => idx)
+    ),
+  ];
+  for (const input of inputs) {
+    const engine = new LiveEngine();
+    const controller = new AnimationController();
+    await controller.initialize(engine, "bubble", input);
+    expect(
+      engine.getAllEvents().filter((event) => event.type === "Done").length
+    ).toBe(input.length <= 202 ? 1 : 0);
+    // Generation can finish during prefill; playback must still consume its events.
+    expect(engine.isDone()).toBe(false);
+    for (
+      let steps = 0;
+      controller.getState().playbackState !== "done";
+      steps++
+    ) {
+      if (steps > 2000) throw new Error("Bubble playback did not complete");
+      controller.stepForward();
+    }
+    expect(engine.isDone()).toBe(true);
+    expect(controller.getState().workspace.isSorted).toBe(true);
+    expect(controller.getState().workspace.arrays.get(0).values).toEqual(
+      [...input].sort((a, b) => a - b)
+    );
+    // Undo the virtual completion sweep, then Done itself.
+    for (let steps = 0; steps <= input.length; steps++)
+      controller.stepBackward();
+    expect(controller.getState().workspace.isSorted).toBe(false);
+    controller.stepForward();
+    expect(controller.getState().workspace.isSorted).toBe(true);
+    controller.reset();
+    expect(controller.getState().currentStep).toBe(0);
+    expect(controller.getState().workspace.isSorted).toBe(false);
+    expect(controller.getState().workspace.arrays.get(0).values).toEqual(input);
+    controller.stepForward();
+    expect(controller.getState().currentStep).toBe(1);
+    expect(controller.getState().workspace.isSorted).toBe(input.length <= 1);
+  }
+});
+
+test("live quicksort Wasm preserves events and mutations across batch sizes", () => {
+  for (const input of [
+    [],
+    [42],
+    [2, 1],
+    [3, 1, 2],
+    [5, 3, 8, 4, 2],
+    [-2, 3, -2, 0],
+    Array(21).fill(7),
+    Array.from({ length: 21 }, (_, idx) => idx),
+    Array.from({ length: 21 }, (_, idx) => 21 - idx),
+  ]) {
+    const expected = pregen_sort_with_result("quicksort_ll", input);
+    for (const limits of [
+      [1],
+      [2],
+      [200],
+      [1, 3, 2, 200],
+      [expected.events.length - 1 || 1],
+      [expected.events.length],
+    ]) {
+      const stepper = new LiveStepper("quicksort_ll", input);
+      try {
+        const events = [];
+        const replay = [...input];
+        let batches = 0;
+        while (!stepper.is_done()) {
+          expect(stepper.step(0)).toEqual([]);
+          expect(stepper.get_array()).toEqual(replay);
+          const limit = limits[batches++ % limits.length];
+          const batch = stepper.step(limit);
+          expect(batch.length).toBeGreaterThan(0);
+          expect(batch.length).toBeLessThanOrEqual(limit);
+          for (const event of batch) {
+            if (event.type === "Swap") {
+              const { i, j } = event;
+              [replay[i.idx], replay[j.idx]] = [replay[j.idx], replay[i.idx]];
+            }
+          }
+          expect(stepper.get_array()).toEqual(replay);
+          events.push(...batch);
+          if (batches > expected.events.length)
+            throw new Error("Quicksort made no progress");
+        }
+        expect(events).toEqual(expected.events);
+        expect(stepper.get_array()).toEqual(expected.sorted_array);
+        expect(stepper.step(200)).toEqual([]);
+      } finally {
+        stepper.free();
+      }
+    }
+  }
+});
+
+test("live quicksort completes, rewinds ranges and Done, and resets across buffer boundaries", async () => {
+  for (const input of [
+    [],
+    [42],
+    [3, 1, 2],
+    [5, 3, 8, 4, 2],
+    Array.from({ length: 40 }, (_, idx) => idx),
+  ]) {
+    const engine = new LiveEngine();
+    const controller = new AnimationController();
+    await controller.initialize(engine, "quicksort_ll", input);
+    expect(engine.isDone()).toBe(false);
+    const snapshots = [structuredClone(controller.getState().workspace)];
+    for (
+      let steps = 0;
+      controller.getState().playbackState !== "done";
+      steps++
+    ) {
+      if (steps > 2000) throw new Error("Quicksort playback did not complete");
+      controller.stepForward();
+      snapshots.push(structuredClone(controller.getState().workspace));
+    }
+    expect(engine.isDone()).toBe(true);
+    expect(controller.getState().workspace.isSorted).toBe(true);
+    expect(controller.getState().workspace.arrays.get(0).values).toEqual(
+      [...input].sort((a, b) => a - b)
+    );
+    expect(controller.getState().workspace.arrays.get(0).rangeStack).toEqual(
+      []
+    );
+    // All small streams fit in Live's retained window; verify every undo/redo.
+    const rewind = input.length < 40 ? snapshots.length - 1 : input.length + 1;
+    for (
+      let step = snapshots.length - 2;
+      step >= snapshots.length - 1 - rewind;
+      step--
+    ) {
+      controller.stepBackward();
+      expect(controller.getState().workspace).toEqual(snapshots[step]);
+    }
+    expect(controller.getState().workspace.isSorted).toBe(false);
+    for (
+      let step = snapshots.length - rewind;
+      step < snapshots.length;
+      step++
+    ) {
+      controller.stepForward();
+      expect(controller.getState().workspace).toEqual(snapshots[step]);
+    }
+    controller.reset();
+    expect(controller.getState().currentStep).toBe(0);
+    expect(controller.getState().workspace).toEqual(snapshots[0]);
+    controller.stepForward();
+    expect(controller.getState().workspace).toEqual(snapshots[1]);
+  }
+});
 
 test("pregen metadata and both generation APIs enforce algorithm limits", () => {
   const metadata = get_pregen_algorithm_metadata();
