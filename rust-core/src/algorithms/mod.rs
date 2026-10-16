@@ -209,7 +209,7 @@ mod tests {
     fn every_pregen_registration_dispatches_to_a_working_sort() {
         for algorithm in Algorithm::pregen_algorithms() {
             let mut array = [4, 1, 3, 1, 0, 2];
-            let events = crate::pregen::pregen_sort(algorithm, &mut array).unwrap();
+            let events = crate::pregen::sort(algorithm, &mut array).unwrap();
             assert_eq!(array, [0, 1, 1, 2, 3, 4], "{}", algorithm.as_str());
             assert_eq!(events.last(), Some(&SortEvent::Done));
         }
@@ -232,7 +232,7 @@ mod tests {
                 expected_array.sort();
                 let expected_events = if algorithm.supports_pregen() {
                     let mut pregen_array = input;
-                    Some(crate::pregen::pregen_sort(algorithm, &mut pregen_array).unwrap())
+                    Some(crate::pregen::sort(algorithm, &mut pregen_array).unwrap())
                 } else {
                     None
                 };
